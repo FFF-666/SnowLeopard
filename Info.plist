@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>雪豹</string>
+<key>CFBundleDisplayName</key><string>雪豹</string>
+<key>CFBundleIdentifier</key><string>local.snowleopard.DiscBurner</string>
+<key>CFBundleExecutable</key><string>SnowLeopard</string>
+<key>CFBundleIconFile</key><string>SnowLeopard</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleVersion</key><string>3</string>
+<key>CFBundleShortVersionString</key><string>1.2</string>
+<key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
+<key>CFBundleLocalizations</key><array><string>zh_CN</string></array>
+<key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSRemovableVolumesUsageDescription</key><string>雪豹需要直接访问外置蓝光/DVD 光驱以执行底层 SCSI 刻录与校验。</string>
+<key>NSPrincipalClass</key><string>NSApplication</string>
+</dict></plist>

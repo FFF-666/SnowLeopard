@@ -1,0 +1,33 @@
+name: 光驱兼容性实测汇报
+description: 分享你在特定外置光驱与光盘介质上的刻录/校验结果
+labels: [compatibility]
+body:
+  - type: input
+    id: drive
+    attributes:
+      label: 光驱型号与固件版本
+      placeholder: 例如：LG BP55EB40（1.03）
+    validations:
+      required: true
+  - type: input
+    id: media
+    attributes:
+      label: 盘片类型与容量
+      placeholder: 例如：Verbatim BD-R XL 100GB
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: 实测结果
+      options:
+        - 完全通过（VERIFY + SHA-256 零错）
+        - 写入成功但校验异常
+        - 无法识别或中途掉线
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: 补充参数与连接方式
+      placeholder: 写入倍速、是否开启 Stream=1、直插或雷雳坞等

@@ -1,0 +1,23 @@
+name: 问题反馈（Bug Report）
+description: 反馈雪豹在刻录、镜像制作、卷标改写或盘片体检中的异常
+labels: [bug]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: 问题描述
+      description: 发生了什么？预期行为是什么？
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: 环境信息
+      placeholder: 例如：macOS 15.x / M4 Max / LG BP55EB40 / BD-R XL 100GB
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 底层日志片段（请去除隐私路径或文件名）
+      render: text

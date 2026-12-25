@@ -338,6 +338,14 @@ static bool is_drive_busy_sense(const SCSIRes *r) {
             (r->ascq == 0x07 || r->ascq == 0x08 || r->ascq == 0x01 || r->ascq == 0x04));
 }
 
+static bool is_unit_attention(const SCSIRes *r) {
+    return (r->status == kSCSITaskStatus_CHECK_CONDITION && r->sk == 0x06);
+}
+
+static bool is_retryable_write_err(const SCSIRes *r) {
+    return is_drive_busy_sense(r) || is_unit_attention(r);
+}
+
 static void parse_track_buf(const uint8_t buf[48], SLTrackInfo *ti) {
     memset(ti, 0, sizeof(*ti));
     ti->trackNo = buf[2] | ((uint16_t)buf[32] << 8);
@@ -487,21 +495,40 @@ bool sl_probe_drive(SLDriveInfo *out) {
     return true;
 }
 
-// Exclusive-mode helper queries
+// Exclusive-mode helper queries (retry transient busy / UNIT ATTENTION after reopen)
 static bool excl_read_disc_info(BDHandle *h, uint8_t out[64]) {
     uint8_t cdb[10] = {0x51, 0, 0, 0, 0, 0, 0, 0, 64, 0};
-    memset(out, 0, 64);
-    return scsi_exec(h, cdb, 10, out, 64, kSCSIDataTransfer_FromTargetToInitiator, 10000).ok;
+    for (int i = 0; i < 6; i++) {
+        memset(out, 0, 64);
+        SCSIRes r = scsi_exec(h, cdb, 10, out, 64, kSCSIDataTransfer_FromTargetToInitiator, 10000);
+        if (r.ok) return true;
+        if (is_retryable_write_err(&r) && i < 5) {
+            usleep(200000);
+            continue;
+        }
+        return false;
+    }
+    return false;
 }
 
 static bool excl_read_track_info(BDHandle *h, uint32_t trackNo, SLTrackInfo *ti) {
     uint8_t cdb[10] = {0x52, 0x01, 0, 0, 0, 0, 0, 0, 48, 0};
     put_be32(&cdb[2], trackNo);
     uint8_t buf[48] = {0};
-    if (!scsi_exec(h, cdb, 10, buf, sizeof(buf), kSCSIDataTransfer_FromTargetToInitiator, 10000).ok)
+    for (int i = 0; i < 6; i++) {
+        memset(buf, 0, sizeof(buf));
+        SCSIRes r = scsi_exec(h, cdb, 10, buf, sizeof(buf), kSCSIDataTransfer_FromTargetToInitiator, 10000);
+        if (r.ok) {
+            parse_track_buf(buf, ti);
+            return true;
+        }
+        if (is_retryable_write_err(&r) && i < 5) {
+            usleep(200000);
+            continue;
+        }
         return false;
-    parse_track_buf(buf, ti);
-    return true;
+    }
+    return false;
 }
 
 static bool excl_set_streaming(BDHandle *h, uint32_t startLba, uint32_t endLba,
@@ -542,7 +569,7 @@ static bool excl_sync_cache(BDHandle *h, SCSIRes *outRes) {
         SCSIRes r = scsi_exec(h, cdb, 10, NULL, 0, kSCSIDataTransfer_NoDataTransfer, 180000);
         if (outRes) *outRes = r;
         if (r.ok) return true;
-        if (is_drive_busy_sense(&r)) {
+        if (is_retryable_write_err(&r)) {
             usleep(100000);
             continue;
         }
@@ -848,6 +875,9 @@ int sl_burn_iso(
         return res->code;
     }
 
+    // Wait for drive to settle after exclusive open (handles UNIT ATTENTION / 2/04/xx).
+    excl_wait_ready(&h, 60.0, NULL);
+
     // Re-read authoritative NWA under exclusive lock
     uint8_t di[64];
     SLTrackInfo ti;
@@ -935,27 +965,31 @@ int sl_burn_iso(
                 uint8_t cdb[12] = {0xAA, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x80, 0};
                 put_be32(&cdb[2], lba);
                 put_be32(&cdb[6], chunkSectors);
-                wr = scsi_exec(&h, cdb, 12, wbuf, chunkBytes, kSCSIDataTransfer_FromInitiatorToTarget, 60000);
+                wr = scsi_exec(&h, cdb, 12, wbuf, chunkBytes, kSCSIDataTransfer_FromInitiatorToTarget, 240000);
             } else {
                 uint8_t cdb[10] = {0x2A, 0, 0, 0, 0, 0, 0, 0, 0, 0};
                 put_be32(&cdb[2], lba);
                 put_be16(&cdb[7], (uint16_t)chunkSectors);
-                wr = scsi_exec(&h, cdb, 10, wbuf, chunkBytes, kSCSIDataTransfer_FromInitiatorToTarget, 60000);
+                wr = scsi_exec(&h, cdb, 10, wbuf, chunkBytes, kSCSIDataTransfer_FromInitiatorToTarget, 240000);
             }
             if (wr.ok) break;
-            if (is_drive_busy_sense(&wr) && retries < 600) {
+            if (is_retryable_write_err(&wr) && retries < 1200) {
                 res->lwipRetries++;
                 retries++;
                 usleep(50000);
                 continue;
             }
+            double elapsed = now_sec() - ct0;
             snprintf(res->errorMsg, sizeof(res->errorMsg),
-                     "写入失败 @ LBA 0x%X (%.1f MiB): Sense %X/%02X/%02X (kr=0x%08x)",
+                     "写入失败 @ LBA 0x%X (%.1f MiB): status=0x%02x xfer=%llu elapsed=%.1fs Sense %X/%02X/%02X (kr=0x%08x)",
                      lba, (double)c * chunkBytes / (1024.0 * 1024.0),
+                     (unsigned)wr.status, (unsigned long long)wr.transferred, elapsed,
                      wr.sk, wr.asc, wr.ascq, wr.kr);
             res->code = -10;
             emit_log(cb, ctx, "error", (double)c / totalClusters, (uint64_t)c * chunkBytes, isoBytes,
                      0, 0, 0, res->steadyMaxClusterMs, res->lwipRetries, 1, "[SCSI ERR] %s", res->errorMsg);
+            // Flush drive cache so it is not left in Sense 2/04/08 (LONG WRITE IN PROGRESS).
+            excl_sync_cache(&h, NULL);
             goto cleanup;
         }
         double cms = (now_sec() - ct0) * 1000.0;
@@ -991,7 +1025,8 @@ int sl_burn_iso(
     SCSIRes syncR;
     if (!excl_sync_cache(&h, &syncR)) {
         snprintf(res->errorMsg, sizeof(res->errorMsg),
-                 "SYNCHRONIZE CACHE 失败：Sense %X/%02X/%02X (kr=0x%08x)",
+                 "SYNCHRONIZE CACHE 失败：status=0x%02x xfer=%llu Sense %X/%02X/%02X (kr=0x%08x)",
+                 (unsigned)syncR.status, (unsigned long long)syncR.transferred,
                  syncR.sk, syncR.asc, syncR.ascq, syncR.kr);
         res->code = -11;
         goto cleanup;
@@ -1134,6 +1169,9 @@ int sl_write_test(
         return res->code;
     }
 
+    // Wait for drive to settle after exclusive open (handles UNIT ATTENTION / 2/04/xx).
+    excl_wait_ready(&h, 60.0, NULL);
+
     uint8_t di[64];
     SLTrackInfo ti;
     if (!excl_read_disc_info(&h, di)) {
@@ -1197,23 +1235,27 @@ int sl_write_test(
                 uint8_t cdb[12] = {0xAA, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x80, 0};
                 put_be32(&cdb[2], lba);
                 put_be32(&cdb[6], chunkSectors);
-                wr = scsi_exec(&h, cdb, 12, wbuf, chunkBytes, kSCSIDataTransfer_FromInitiatorToTarget, 60000);
+                wr = scsi_exec(&h, cdb, 12, wbuf, chunkBytes, kSCSIDataTransfer_FromInitiatorToTarget, 240000);
             } else {
                 uint8_t cdb[10] = {0x2A, 0, 0, 0, 0, 0, 0, 0, 0, 0};
                 put_be32(&cdb[2], lba);
                 put_be16(&cdb[7], (uint16_t)chunkSectors);
-                wr = scsi_exec(&h, cdb, 10, wbuf, chunkBytes, kSCSIDataTransfer_FromInitiatorToTarget, 60000);
+                wr = scsi_exec(&h, cdb, 10, wbuf, chunkBytes, kSCSIDataTransfer_FromInitiatorToTarget, 240000);
             }
             if (wr.ok) break;
-            if (is_drive_busy_sense(&wr) && retries < 600) {
+            if (is_retryable_write_err(&wr) && retries < 1200) {
                 res->lwipRetries++;
                 retries++;
                 usleep(50000);
                 continue;
             }
+            double elapsed = now_sec() - ct0;
             snprintf(res->errorMsg, sizeof(res->errorMsg),
-                     "测试写入失败 @ LBA 0x%X: Sense %X/%02X/%02X", lba, wr.sk, wr.asc, wr.ascq);
+                     "测试写入失败 @ LBA 0x%X: status=0x%02x xfer=%llu elapsed=%.1fs Sense %X/%02X/%02X (kr=0x%08x)",
+                     lba, (unsigned)wr.status, (unsigned long long)wr.transferred, elapsed,
+                     wr.sk, wr.asc, wr.ascq, wr.kr);
             res->code = -10;
+            excl_sync_cache(&h, NULL);
             goto cleanup;
         }
         double cms = (now_sec() - ct0) * 1000.0;
@@ -1242,8 +1284,10 @@ int sl_write_test(
     double st0 = now_sec();
     SCSIRes syncR;
     if (!excl_sync_cache(&h, &syncR)) {
-        snprintf(res->errorMsg, sizeof(res->errorMsg), "SYNCHRONIZE CACHE 失败：Sense %X/%02X/%02X",
-                 syncR.sk, syncR.asc, syncR.ascq);
+        snprintf(res->errorMsg, sizeof(res->errorMsg),
+                 "SYNCHRONIZE CACHE 失败：status=0x%02x xfer=%llu Sense %X/%02X/%02X (kr=0x%08x)",
+                 (unsigned)syncR.status, (unsigned long long)syncR.transferred,
+                 syncR.sk, syncR.asc, syncR.ascq, syncR.kr);
         res->code = -11;
         goto cleanup;
     }

@@ -7,8 +7,8 @@
 <key>CFBundleExecutable</key><string>SnowLeopard</string>
 <key>CFBundleIconFile</key><string>SnowLeopard</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>3</string>
-<key>CFBundleShortVersionString</key><string>1.2</string>
+<key>CFBundleVersion</key><string>4</string>
+<key>CFBundleShortVersionString</key><string>1.2.1</string>
 <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
 <key>CFBundleLocalizations</key><array><string>zh_CN</string></array>
 <key>LSMinimumSystemVersion</key><string>14.0</string>

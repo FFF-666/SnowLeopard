@@ -2,7 +2,7 @@
 <h1 align="center">雪豹 · Snow Leopard</h1>
 <p align="center"><strong>把光驱，交还给 SCSI。</strong><br>macOS 原生蓝光 / DVD 刻录、镜像制作与盘片校验工具</p>
 
-<p align="center"><strong><a href="https://github.com/FFF-666/SnowLeopard/releases/tag/v1.2">下载雪豹 1.2 · Apple Silicon</a></strong>　｜　<a href="#从源码构建">从源码构建</a>　｜　<a href="docs/ARCHITECTURE.md">技术架构</a>　｜　<a href="docs/CHANGELOG.md">更新日志</a></p>
+<p align="center"><strong><a href="https://github.com/FFF-666/SnowLeopard/releases/tag/v1.2.1">下载 macOS 1.2.1 (.zip)</a></strong>　｜　<strong><a href="https://github.com/FFF-666/SnowLeopard/releases/tag/v1.2.1">下载 Windows 1.2.1 (.exe / .zip)</a></strong>　｜　<a href="#安装与版本选择">安装命令</a>　｜　<a href="docs/ARCHITECTURE.md">技术架构</a>　｜　<a href="docs/CHANGELOG.md">更新日志</a></p>
 
 <p align="center"><a href="#长话短说">长话短说</a> · <a href="#五个工作台">五个工作台</a> · <a href="#一张盘要经过什么">刻录流水线</a> · <a href="#原地改卷标">卷标改写</a> · <a href="#实测范围与已知边界">已知边界</a> · <a href="#安装">安装</a> · <a href="#许可">许可</a></p>
 
@@ -173,7 +173,7 @@ SnowLeopard 不使用 Swift Package、CocoaPods 或第三方二进制；构建�
 
 ### 100 GB BD-R XL：已知问题，暂不建议用于唯一归档
 
-**v1.2 没有合入 100 GB BD-R XL 的首簇超时修复。** 在一次 100 GB 三层 BD-R XL 的首次写入中，曾在 `LBA 0x180`（0.8 MiB）遇到约 60 秒的单簇写入超时。之后使用仓库之外的临时恢复程序（放宽超时、补重试并同步缓存、从 `LBA 384` 续刻）继续写盘；这**不是**本仓库内已交付的续刻功能，也不是一次完整的 100 GB 验收。
+**v1.2.1 已合入超时、重试与收尾加固，但尚未完成新的 100 GB 实盘全流程重测。** 在此前的 v1.2 中，一次 100 GB 三层 BD-R XL 的首次写入曾在 `LBA 0x180`（0.8 MiB）遇到约 60 秒的单簇写入超时。`v1.2.1` 已将 `WRITE(12)` / `WRITE(10)` 单簇超时放宽至 `240,000 ms`、错误日志补充 `status`/`xfer`/`elapsed`、写入失败路径补齐 `SYNCHRONIZE CACHE`、重试覆盖 `UNIT ATTENTION (sk=0x06)`（上限 `1200`），并在独占打开后先 `excl_wait_ready`。但**断点续刻救援**与**新的 100 GB 全盘实测验收**尚未完成。
 
 因此：
 
@@ -198,20 +198,40 @@ SnowLeopard 不使用 Swift Package、CocoaPods 或第三方二进制；构建�
 5. 改卷标前保留原 ISO；任何镜像写入前先核对 SHA-256。
 6. 提交日志前清除文件夹名、卷标、路径等个人信息。
 
-## 安装
+## 安装与版本选择
 
-### 下载
+### 我该下载哪一个？
 
-在 [Releases](https://github.com/FFF-666/SnowLeopard/releases/tag/v1.2) 下载 `SnowLeopard-1.2-macOS-arm64.zip`，解压后把「雪豹」拖进「应用程序」。需要 **Apple Silicon Mac** 与 **macOS 14 或更高版本**。
+| 你的设备 / 系统 | 应该下载 | 底层刻录内核 |
+|---|---|---|
+| **Mac（Apple Silicon，macOS 14+）** | `SnowLeopard-1.2.1-macOS-arm64.zip` | 原生 `IOKit` `SCSITaskDeviceInterface`（绕开 `DiscRecording`） |
+| **Mac（Intel x86_64）** | 暂不提供预编译包 | 仅在 Apple Silicon 上构建与验证 |
+| **Windows 10 / 11（64 位）· 推荐安装版** | `SnowLeopard-1.2.1-windows-x64-setup.exe` | **ImgBurn 联动内核**（推荐）+ 内置 **IMAPI2 / IMAPI2FS** + `IOCTL_SCSI_PASS_THROUGH_DIRECT` 体检 |
+| **Windows 10 / 11（64 位）· 便携版** | `SnowLeopard-1.2.1-windows-x64.zip` | 同上；解压即用 |
 
-同一 Release 还提供 PNG / ICNS 图标、`LICENSE.txt` 与 `SHA256SUMS.txt`。下载后请先核对 zip 的 SHA-256（与 `SHA256SUMS.txt` 第一行比对）；若下载了清单里的全部文件，也可以一次校验：
+> [!TIP]
+> **Windows 推荐配合纯净无广告版 ImgBurn 2.5.8.0**：为了不捆绑第三方二进制与广告，雪豹不内置分发 ImgBurn；用 7-Zip 从官方校验通过的安装包解包至 `X:\ImgBurn\ImgBurn.exe`（或 `Program Files (x86)\ImgBurn`）后，雪豹会自动识别并接管 `/MODE WRITE /VERIFY YES /START /LOG` 工作流、刻前电源/USB 节电体检与刻后 `SHA256SUMS.txt` 全量核验。
 
+### 下载与校验命令
+
+前往 [SnowLeopard Releases v1.2.1](https://github.com/FFF-666/SnowLeopard/releases/tag/v1.2.1) 下载对应文件：
+
+**macOS（Apple Silicon）：**
 ```sh
-shasum -a 256 SnowLeopard-1.2-macOS-arm64.zip
-shasum -a 256 -c SHA256SUMS.txt   # 已下载同目录下全部 4 个文件时
+curl -LO https://github.com/FFF-666/SnowLeopard/releases/download/v1.2.1/SnowLeopard-1.2.1-macOS-arm64.zip
+shasum -a 256 SnowLeopard-1.2.1-macOS-arm64.zip   # 与 Release 的 SHA256SUMS.txt 核对
+unzip SnowLeopard-1.2.1-macOS-arm64.zip
+# 把「雪豹.app」拖入「应用程序」；未公证时右键「打开」或在「隐私与安全性」放行
 ```
 
-应用采用 ad-hoc 本机签名，未经过 Apple 公证。第一次打开时，macOS 可能拦截。请确认文件来自本仓库的 Release，并参考 [Apple 的安全说明](https://support.apple.com/zh-cn/102445) 在「系统设置 → 隐私与安全性」中放行；如果你不想放行，可以按[从源码构建](#从源码构建)。
+**Windows 10 / 11（PowerShell）：**
+```powershell
+Invoke-WebRequest -Uri "https://github.com/FFF-666/SnowLeopard/releases/download/v1.2.1/SnowLeopard-1.2.1-windows-x64-setup.exe" -OutFile "SnowLeopard-1.2.1-windows-x64-setup.exe"
+Get-FileHash -Algorithm SHA256 .\SnowLeopard-1.2.1-windows-x64-setup.exe
+# 核对一致后双击安装（也可下载 .zip 便携版解压双击 SnowLeopard.exe）
+```
+
+> 若从源码编译 Windows 版：`cd windows && ./build.sh`（需 Go 1.23+ 与 NSIS，支持 macOS/Linux 交叉编译）。
 
 ### 第一次刻录前
 

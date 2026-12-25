@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>雪豹 · SnowLeopard</title>
+  <link rel="stylesheet" href="app.css" />
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <img src="icon.png" class="brand-icon" alt="雪豹" />
+        <div>
+          <div class="brand-row"><span class="brand-title">雪豹</span><span class="ver">1.2.1</span></div>
+          <div class="brand-sub">SNOW LEOPARD · WIN</div>
+        </div>
+      </div>
+      <nav id="nav" class="nav"></nav>
+      <div class="spacer"></div>
+      <div class="status-box">
+        <div class="srow"><span>ImgBurn 内核</span><span id="sb-imgburn" class="badge">检测中</span></div>
+        <div class="srow"><span>任务状态</span><span id="sb-task">就绪</span></div>
+      </div>
+      <div class="privacy">无遥测 · 仅监听 127.0.0.1</div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <h1 id="page-title">刻录光盘</h1>
+          <p id="page-lead" class="lead">支持 ImgBurn 联动内核（推荐）与 Windows 原生 IMAPI2</p>
+        </div>
+        <button id="btn-preflight" class="btn primary">运行刻前体检</button>
+      </header>
+
+      <section class="content">
+        <!-- 刻录光盘 -->
+        <div id="pane-burn" class="pane">
+          <div class="card">
+            <h3>1. 镜像文件与卷标改写</h3>
+            <div class="row">
+              <input id="burn-iso" class="input grow" placeholder="输入 .iso / .cdr / .img 完整路径，例如 D:\Backups\archive.iso" />
+              <button id="btn-iso-inspect" class="btn">读取卷标</button>
+            </div>
+            <div class="row mt">
+              <input id="burn-label" class="input grow" placeholder="当前卷标（支持英文 ≤30 字符 / 中文 ≤15 字符）" />
+              <button id="btn-iso-relabel" class="btn">原地改写卷标</button>
+            </div>
+            <div id="iso-info" class="hint mt">修改卷标会原地更新 UDF 1.50/2.01 与 ISO9660/Joliet 描述符，建议先保留镜像副本。</div>
+          </div>
+
+          <div class="card">
+            <h3>2. 刻录内核与参数</h3>
+            <div class="grid-3">
+              <label class="field"><span>刻录内核</span>
+                <select id="burn-backend" class="select">
+                  <option value="imgburn">ImgBurn 联动内核（推荐实测）</option>
+                  <option value="imapi2">Windows 内置 IMAPI2（零依赖）</option>
+                </select>
+              </label>
+              <label class="field"><span>目标光驱盘符</span>
+                <input id="burn-drive" class="input" placeholder="D:" value="D:" />
+              </label>
+              <label class="field"><span>写入倍速</span>
+                <select id="burn-speed" class="select">
+                  <option value="2">2x（冷备份推荐）</option>
+                  <option value="4">4x</option>
+                  <option value="6">6x</option>
+                </select>
+              </label>
+            </div>
+            <div class="row-between mt">
+              <div class="checks">
+                <label><input type="checkbox" id="burn-verify" checked /> 刻后回读校验（Verify）</label>
+                <label><input type="checkbox" id="burn-finalize" checked /> 写入后封盘（IMAPI2）</label>
+              </div>
+              <button id="btn-burn-start" class="btn primary lg">开始刻录</button>
+            </div>
+            <div id="burn-msg" class="hint mt"></div>
+          </div>
+
+          <div class="card tips">
+            <strong>Windows 黄金稳定接法提醒</strong>
+            <ul>
+              <li>优先使用单根 USB 数据线直插笔记本高供电原生 USB 口，避免外置无源 Hub。</li>
+              <li>切勿将 Y 型双头供电线的两个 USB 头同时插在同一台电脑上（实测会触发限流与 Win32Err=121）。</li>
+              <li>正式 25 GB / 50 GB / 100 GB 冷备份锁定 <strong>2x</strong> 并开启 Verify + SHA256SUMS.txt 核验。</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- 制作镜像 -->
+        <div id="pane-iso" class="pane hidden">
+          <div class="card">
+            <h3>文件夹封装为 ISO（IMAPI2FS）</h3>
+            <div class="grid-2">
+              <label class="field"><span>源文件夹路径</span>
+                <input id="mk-src" class="input" placeholder="例如 D:\ColdArchive" />
+              </label>
+              <label class="field"><span>输出 .iso 路径</span>
+                <input id="mk-out" class="input" placeholder="例如 D:\ColdArchive.iso" />
+              </label>
+              <label class="field"><span>光盘卷标</span>
+                <input id="mk-label" class="input" placeholder="COLD_ARCHIVE_2026" />
+              </label>
+              <label class="field"><span>镜像格式</span>
+                <select id="mk-fmt" class="select">
+                  <option value="udf150">纯 UDF 1.50（跨平台冷备份推荐）</option>
+                  <option value="udf201">纯 UDF 2.01</option>
+                  <option value="hybrid">UDF + ISO9660 + Joliet 混合</option>
+                  <option value="iso9660">ISO9660 + Joliet</option>
+                </select>
+              </label>
+            </div>
+            <div class="row-between mt">
+              <div class="checks">
+                <label><input type="checkbox" id="mk-strip" checked /> 跳过 macOS/Win 垃圾文件</label>
+                <label><input type="checkbox" id="mk-sha" checked /> 生成 SHA256SUMS.txt</label>
+                <label><input type="checkbox" id="mk-lotus" /> 生成 snowlotus-index.json</label>
+              </div>
+              <button id="btn-mk-iso" class="btn primary lg">制作 ISO</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 盘片体检 -->
+        <div id="pane-check" class="pane hidden">
+          <div class="card">
+            <div class="row-between">
+              <h3>光驱与电源 / USB 选择性暂停体检</h3>
+              <span class="hint">底层使用 IOCTL_SCSI_PASS_THROUGH_DIRECT + powercfg</span>
+            </div>
+            <div id="pf-summary" class="grid-3 mt"></div>
+            <div id="pf-drives" class="mt"></div>
+          </div>
+          <div class="card">
+            <h3>禁用 USB 选择性暂停命令（管理员 PowerShell）</h3>
+            <pre id="usb-cmd" class="codebox"></pre>
+          </div>
+        </div>
+
+        <!-- 更多功能 -->
+        <div id="pane-more" class="pane hidden">
+          <div class="card">
+            <h3>刻后光盘文件级 SHA256SUMS.txt 核验</h3>
+            <div class="row">
+              <input id="ver-drive" class="input grow" placeholder="光盘盘符，如 D:\" value="D:\" />
+              <button id="btn-verify" class="btn primary">开始全量校验</button>
+            </div>
+            <div id="ver-msg" class="hint mt"></div>
+          </div>
+          <div class="card">
+            <h3>配置纯净无广告版 ImgBurn 2.5.8.0 内核</h3>
+            <p class="hint">为避免第三方安装包捆绑广告，雪豹不内置分发 ImgBurn 二进制。推荐用 7-Zip 从官方校验通过的 <code>SetupImgBurn_2.5.8.0.exe</code> 直接解包提取纯净文件至 <code>X:\ImgBurn\ImgBurn.exe</code>。</p>
+            <div class="row mt">
+              <input id="ib-path" class="input grow" placeholder="ImgBurn.exe 路径，留空自动探测各盘符" />
+              <button id="btn-ib-save" class="btn">检测并保存</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 底层日志 -->
+        <div id="pane-log" class="pane hidden">
+          <div class="card log-card">
+            <div class="row-between">
+              <h3>实时执行与 SCSI 日志</h3>
+              <button id="btn-log-copy" class="btn sm">复制全部</button>
+            </div>
+            <pre id="log-box" class="logbox"></pre>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

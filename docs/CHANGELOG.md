@@ -2,6 +2,17 @@
 
 本文件只记录公开版本的里程碑。更细的日常开发记录留在私有开发库中，不随公开库发布。
 
+## [v1.2.1] — 2026-12-25
+
+### 修复
+- **100 GB BD-R XL 写入超时与异常收尾加固**：
+  - 将 `sl_burn_iso` 与 `sl_write_test` 中 `WRITE(12)` / `WRITE(10)` 单簇超时从 `60,000 ms` 放宽至 `240,000 ms`，避免 100 GB 三层 BD-R XL 首簇 OPC 及换层校准期间误报超时。
+  - 所有写入与 `SYNCHRONIZE CACHE` 错误日志补充 `status=0x%02x xfer=%llu elapsed=%.1fs`（以及 `kr=0x%08x`），方便区分任务超时与真实介质错误。
+  - `-10` 写入失败路径在退出前补齐 `excl_sync_cache(&h, NULL)`，避免光驱遗留在 `Sense 2/04/08`（`LONG WRITE IN PROGRESS`）状态。
+  - 写入与缓存同步重试逻辑补齐 `UNIT ATTENTION (sk=0x06)`，单簇重试上限从 `600` 提升至 `1200`。
+  - 在 `bd_open` 独占打开后先调用 `excl_wait_ready(&h, 60.0, NULL)`，`excl_read_disc_info` / `excl_read_track_info` 增加瞬态 busy / `UNIT ATTENTION` 重试。
+- **注意**：`v1.2.1` 尚未在新的 100 GB 三层 BD-R XL 实盘上完成全流程重测，且暂未内置 NWA 前缀自动校验续刻功能；中断盘请勿直接点「开始刻录」。
+
 ## [v1.2] — 2026-12-24
 
 首个公开源码版本。

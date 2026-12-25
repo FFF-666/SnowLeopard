@@ -1,4 +1,4 @@
-// Tests.swift — Unit tests for SnowLeopard v1.2 (ISO formats, presets, SHA256SUMS, C bridge)
+// Tests.swift — Unit tests for SnowLeopard v1.2.1 (ISO formats, presets, SHA256SUMS, C bridge)
 import CryptoKit
 import Foundation
 
@@ -157,6 +157,6 @@ struct SnowLeopardTests {
         } else {
             print("Drive probe skipped (pass --with-drive to query the connected optical drive).")
         }
-        print("SnowLeopard v1.2 unit tests ALL OK")
+        print("SnowLeopard v1.2.1 unit tests ALL OK")
     }
 }
